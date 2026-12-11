@@ -294,7 +294,39 @@ cluster_review <- data.frame(
     "high", "moderate", "low", "high", "low"),
   stringsAsFactors = FALSE
 )
+cluster_review$umap_cell_type_label <- c(
+  "Mixed stromal/epithelial/myeloid*", "Macrophage/DC", "Ductal epithelial",
+  "Mixed myeloid/stromal*", "Fibroblast/stromal", "Granulocyte", "T/NK",
+  "Secretory epithelial*", "Mixed macrophage/epithelial*", "Beta endocrine",
+  "Endothelial", "Reg3g epithelial*", "Sst/Pyy endocrine", "Krt16/Spink5 epithelial/stromal*"
+)
 write.csv(cluster_review, file.path(table_dir, "cluster_annotation_review.csv"), row.names = FALSE)
+
+# Show the same UMAP embedding split by treatment, colored by marker-based
+# provisional cell-type annotations rather than numeric cluster IDs.
+cell_type_levels <- cluster_review$umap_cell_type_label
+cell_type_map <- stats::setNames(cell_type_levels, cluster_review$seurat_clusters)
+seurat$umap_cell_type <- factor(
+  unname(cell_type_map[as.character(seurat$seurat_clusters)]),
+  levels = cell_type_levels
+)
+cell_type_colors <- stats::setNames(
+  unname(nature_cluster_color_values(cluster_review$seurat_clusters)),
+  cell_type_levels
+)
+cell_type_umap <- DimPlot(
+  seurat, reduction = "umap", group.by = "umap_cell_type", split.by = "group1",
+  pt.size = 0.22, cols = unname(cell_type_colors), ncol = 2
+) +
+  ggtitle("Provisional cell types by treatment group",
+    subtitle = "Marker-based labels; * marks mixed or unresolved clusters.") +
+  theme_nature(base_size = 12) +
+  theme(legend.position = "right", legend.title = element_blank(),
+    legend.text = element_text(size = 12))
+ggsave(file.path(figure_dir, "20_umap_cell_types_by_group.png"), cell_type_umap,
+  device = grDevices::png, width = 14, height = 7.5, dpi = 300, bg = "white")
+ggsave(file.path(figure_dir, "20_umap_cell_types_by_group.pdf"), cell_type_umap,
+  device = grDevices::cairo_pdf, width = 14, height = 7.5, bg = "white")
 
 # Canonical lineage evidence and operational candidate TAM annotation.
 marker_panels <- list(
