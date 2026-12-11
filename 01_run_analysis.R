@@ -271,7 +271,7 @@ if (nrow(markers)) {
   marker_plot <- DotPlot(seurat, features = unique(top_markers$gene), group.by = "seurat_clusters") +
     RotatedAxis() + ggtitle("Top cluster markers (exploratory)") +
     scale_color_gradientn(colors = NATURE_EXPR_COLORS) +
-    theme_nature(base_size = 9) + theme(axis.text.x = element_text(size = 7))
+    theme_nature(base_size = 12) + theme(axis.text.x = element_text(size = 10))
   ggsave(file.path(figure_dir, "07_cluster_marker_dotplot.png"), marker_plot, device = grDevices::png, width = 15, height = 6.5, dpi = 300)
   ggsave(file.path(figure_dir, "07_cluster_marker_dotplot.pdf"), marker_plot, device = grDevices::cairo_pdf, width = 15, height = 6.5)
 }

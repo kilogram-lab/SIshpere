@@ -41,7 +41,10 @@ NATURE_CAPTURED_CLASS_COLORS <- c(
   "Other captured cells" = "#D9D9D9"
 )
 
-theme_nature <- function(base_size = 11) {
+theme_nature <- function(base_size = 12) {
+  # Keep labels legible across figures even when an older script requests a
+  # smaller base size. Dense plots should be resized or simplified instead.
+  base_size <- max(base_size, 12)
   ggplot2::theme_classic(base_size = base_size) +
     ggplot2::theme(
       text = ggplot2::element_text(color = "#222222"),

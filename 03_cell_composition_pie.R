@@ -50,33 +50,38 @@ make_candidate_pie <- function(group_name) {
     geom_col(width = 1, color = "white", linewidth = 0.35) + coord_polar(theta = "y") +
     scale_fill_manual(values = NATURE_CAPTURED_CLASS_COLORS, drop = FALSE) +
     labs(title = paste0(group_name, " (n = ", unique(dat$total_cells), ")")) +
-    theme_void(base_size = 11) + theme(plot.title = element_text(face = "bold", hjust = 0.5),
+    theme_void(base_size = 12) + theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 14),
       legend.position = "none", plot.background = element_rect(fill = "white", color = NA))
 }
 make_candidate_key <- function(group_name) {
   dat <- candidate_summary |> filter(group1 == group_name) |>
-    mutate(label = sprintf("%s  %s cells  (%.1f%%)", cell_class, cells, percent),
-      row = factor(cell_class, levels = rev(names(NATURE_CAPTURED_CLASS_COLORS))))
-  ggplot(dat, aes(y = row)) +
-    geom_point(aes(x = 0, color = cell_class), size = 3) +
-    geom_text(aes(x = 0.12, label = label), hjust = 0, size = 3.3, color = "#222222") +
+    mutate(short_label = recode(cell_class,
+      "Candidate TAM" = "Candidate TAM",
+      "Other captured cells" = "Other cells"),
+      label = sprintf("%s (%.1f%%)", short_label, percent),
+      column = if_else(cell_class == "Candidate TAM", 0.8, 3.0))
+  ggplot(dat, aes(y = 1)) +
+    geom_point(aes(x = column, color = cell_class), size = 3.5) +
+    geom_text(aes(x = column + 0.15, label = label), hjust = 0, size = 4.2, color = "#222222") +
     scale_color_manual(values = NATURE_CAPTURED_CLASS_COLORS, drop = FALSE) +
-    scale_y_discrete(limits = rev(names(NATURE_CAPTURED_CLASS_COLORS))) +
-    coord_cartesian(xlim = c(-0.05, 3.2), clip = "off") +
-    labs(title = paste0(group_name, " cell counts and proportions")) + theme_void(base_size = 9) +
-    theme(plot.title = element_text(face = "bold", size = 10), legend.position = "none",
+    scale_y_continuous(breaks = NULL) +
+    coord_cartesian(xlim = c(0.55, 5.2), ylim = c(0.75, 1.25), clip = "off") +
+    theme_void(base_size = 12) +
+    theme(legend.position = "none",
       plot.background = element_rect(fill = "white", color = NA), plot.margin = margin(4, 8, 4, 0))
 }
-candidate_figure <- (make_candidate_pie("NC") | make_candidate_key("NC") |
-  make_candidate_pie("SI") | make_candidate_key("SI")) +
-  plot_layout(widths = c(1, 1.2, 1, 1.2)) +
+make_candidate_group <- function(group_name) {
+  make_candidate_pie(group_name) / make_candidate_key(group_name) +
+    plot_layout(heights = c(4.2, 0.75))
+}
+candidate_figure <- (make_candidate_group("NC") | make_candidate_group("SI")) +
   plot_annotation(title = "Candidate TAM fraction among captured cells",
     subtitle = "Candidate TAMs use the marker-supported operational definition; one biological sample per group.",
     theme = theme_nature(12))
 ggsave(file.path(figure_dir, "17_candidate_TAM_fraction_pie.png"), candidate_figure,
-  device = grDevices::png, width = 13, height = 6, dpi = 300, bg = "white")
+  device = grDevices::png, width = 12, height = 6.5, dpi = 300, bg = "white")
 ggsave(file.path(figure_dir, "17_candidate_TAM_fraction_pie.pdf"), candidate_figure,
-  device = grDevices::cairo_pdf, width = 13, height = 6, bg = "white")
+  device = grDevices::cairo_pdf, width = 12, height = 6.5, bg = "white")
 
 make_pie <- function(group_name) {
   dat <- composition |> filter(group1 == group_name)
@@ -85,8 +90,8 @@ make_pie <- function(group_name) {
     coord_polar(theta = "y") +
     scale_fill_manual(values = nature_cluster_color_values(levels(dat$cluster)), drop = FALSE) +
     labs(title = paste0(group_name, " (n = ", unique(dat$total_cells), ")")) +
-    theme_void(base_size = 11) +
-    theme(plot.title = element_text(face = "bold", hjust = 0.5),
+    theme_void(base_size = 12) +
+    theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 14),
       plot.background = element_rect(fill = "white", color = NA),
       legend.position = "none")
 }
@@ -97,13 +102,13 @@ make_key <- function(group_name) {
       row = factor(as.character(cluster), levels = rev(as.character(0:13))))
   ggplot(dat, aes(y = row)) +
     geom_point(aes(x = 0, color = cluster), size = 3) +
-    geom_text(aes(x = 0.12, label = label), hjust = 0, size = 3.05, color = "#222222") +
+    geom_text(aes(x = 0.12, label = label), hjust = 0, size = 4.0, color = "#222222") +
     scale_color_manual(values = nature_cluster_color_values(as.character(0:13)), drop = FALSE) +
     scale_y_discrete(limits = rev(as.character(0:13))) +
     coord_cartesian(xlim = c(-0.05, 3.35), clip = "off") +
     labs(title = paste0(group_name, " cluster labels and proportions")) +
-    theme_void(base_size = 9) +
-    theme(plot.title = element_text(face = "bold", size = 10),
+    theme_void(base_size = 12) +
+    theme(plot.title = element_text(face = "bold", size = 12),
       legend.position = "none", plot.background = element_rect(fill = "white", color = NA),
       plot.margin = margin(4, 8, 4, 0))
 }
@@ -115,9 +120,9 @@ figure <- (make_pie("NC") | make_key("NC") | make_pie("SI") | make_key("SI")) +
     theme = theme_nature(12))
 
 ggsave(file.path(figure_dir, "19_whole_tissue_cell_composition_pie.png"), figure,
-  device = grDevices::png, width = 19, height = 10, dpi = 300, bg = "white")
+  device = grDevices::png, width = 19, height = 11, dpi = 300, bg = "white")
 ggsave(file.path(figure_dir, "19_whole_tissue_cell_composition_pie.pdf"), figure,
-  device = grDevices::cairo_pdf, width = 19, height = 10, bg = "white")
+  device = grDevices::cairo_pdf, width = 19, height = 11, bg = "white")
 
 cat("Whole-tissue clusters:", length(unique(meta$seurat_clusters)), "\n")
 print(composition |> select(group1, cluster, short_label, cells, total_cells, percent))
