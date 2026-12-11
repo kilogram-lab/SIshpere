@@ -18,6 +18,9 @@ try {
 
     Rscript --vanilla .\03_TAM_pie_chart.R
     if ($LASTEXITCODE -ne 0) { throw "TAM fraction chart failed (exit $LASTEXITCODE)." }
+
+    Rscript --vanilla .\04_user_defined_TAM_pie.R
+    if ($LASTEXITCODE -ne 0) { throw "User-defined TAM chart failed (exit $LASTEXITCODE)." }
 }
 finally {
     Pop-Location
