@@ -135,8 +135,18 @@ ggsave(file.path(figure_dir, "13_candidate_TAM_recluster_umap.pdf"), umap_cluste
 state_features <- unique(c(present$M1, present$M2, intersect(c("Csf1r", "Adgre1", "Lyz2", "C1qa", "C1qb", "Trem2"), rownames(tam))))
 state_plot <- DotPlot(tam, features = state_features, group.by = "seurat_clusters") +
   RotatedAxis() + ggtitle("Macrophage identity and polarization markers by TAM subcluster") + theme_classic(base_size = 9)
-ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.png"), state_plot, device = grDevices::png, width = 14, height = 6, dpi = 300)
-ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.pdf"), state_plot, device = grDevices::cairo_pdf, width = 14, height = 6)
+state_features <- unique(c(
+  intersect(c("Ptprc", "Csf1r", "Adgre1", "Lyz2", "Fcgr1", "Cd68", "Ms4a7", "C1qa", "C1qb", "C1qc", "Trem2", "Apoe", "Spp1"), rownames(tam)),
+  present$M1, present$M2
+))
+state_plot <- DotPlot(tam, features = state_features, group.by = "seurat_clusters") +
+  RotatedAxis() + ggtitle("Macrophage identity and polarization markers by TAM subcluster") + theme_classic(base_size = 9)
+ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.png"), state_plot, device = grDevices::png, width = 18, height = 6, dpi = 300)
+ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.pdf"), state_plot, device = grDevices::cairo_pdf, width = 18, height = 6)
+umap_by_group <- DimPlot(tam, reduction = "umap", group.by = "seurat_clusters", split.by = "group1", label = TRUE, repel = TRUE) +
+  ggtitle("Candidate TAM subclusters, shown separately by treatment group") + theme_classic(base_size = 11)
+ggsave(file.path(figure_dir, "16_candidate_TAM_recluster_by_group.png"), umap_by_group, device = grDevices::png, width = 12, height = 6, dpi = 300)
+ggsave(file.path(figure_dir, "16_candidate_TAM_recluster_by_group.pdf"), umap_by_group, device = grDevices::cairo_pdf, width = 12, height = 6)
 
 tam_state_counts <- tam[[]] |>
   count(group1, seurat_clusters, M1_M2_state, name = "cells") |>
