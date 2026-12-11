@@ -214,6 +214,20 @@ ggsave(file.path(figure_dir, "05_cluster_composition.png"), composition_plot, de
 ggsave(file.path(figure_dir, "05_cluster_composition.pdf"), composition_plot, device = grDevices::cairo_pdf, width = 8, height = 6)
 
 if ("MouseRNAseqData_labels" %in% colnames(seurat[[]])) {
+  label_umap <- DimPlot(seurat, reduction = "umap", group.by = "MouseRNAseqData_labels", pt.size = 0.25) +
+    ggtitle("Supplied cell labels") + theme_classic(base_size = 11)
+  ggsave(file.path(figure_dir, "08_umap_supplied_labels.png"), label_umap, device = grDevices::png, width = 8, height = 6, dpi = 300)
+  ggsave(file.path(figure_dir, "08_umap_supplied_labels.pdf"), label_umap, device = grDevices::cairo_pdf, width = 8, height = 6)
+
+  cluster_label_crosswalk <- seurat[[]] |>
+    filter(!is.na(MouseRNAseqData_labels), nzchar(MouseRNAseqData_labels)) |>
+    count(seurat_clusters, MouseRNAseqData_labels, name = "cells") |>
+    group_by(seurat_clusters) |>
+    mutate(within_cluster_fraction = cells / sum(cells)) |>
+    arrange(seurat_clusters, desc(within_cluster_fraction)) |>
+    ungroup()
+  write.csv(cluster_label_crosswalk, file.path(table_dir, "cluster_to_supplied_label_crosswalk.csv"), row.names = FALSE)
+
   annotation <- seurat[[]] |>
     filter(!is.na(MouseRNAseqData_labels), nzchar(MouseRNAseqData_labels)) |>
     count(group1, MouseRNAseqData_labels, name = "cells") |>
