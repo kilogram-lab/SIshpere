@@ -15,9 +15,10 @@ if not RAW_DIR:
     )
 
 PROJECT_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = PROJECT_DIR / "03_results"
+RESULTS_DIR = PROJECT_DIR.parent / "03result"
+INTERMEDIATE_DIR = RESULTS_DIR / "intermediate"
 INPUT_PATH = Path(RAW_DIR) / "metadata.feather"
-OUTPUT_PATH = RESULTS_DIR / "metadata.csv"
+OUTPUT_PATH = INTERMEDIATE_DIR / "metadata.csv"
 
 required = {"cell_id", "sample", "group1", "cluster", "nCount_RNA", "nFeature_RNA"}
 if not INPUT_PATH.is_file():
@@ -32,7 +33,7 @@ if metadata["cell_id"].isna().any() or metadata["cell_id"].duplicated().any():
 if metadata[["sample", "group1"]].isna().any().any():
     raise ValueError("sample and group1 must be complete")
 
-RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+INTERMEDIATE_DIR.mkdir(parents=True, exist_ok=True)
 metadata.to_csv(OUTPUT_PATH, index=False, encoding="utf-8")
 
 print(f"Read {len(metadata):,} cells and {len(metadata.columns):,} metadata columns")

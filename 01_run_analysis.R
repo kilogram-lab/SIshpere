@@ -12,18 +12,20 @@ if (!nzchar(raw_dir)) {
   stop("Set SISHERE_RAW_DIR to the directory containing the supplied HDF5 and Feather files.")
 }
 
-results_dir <- file.path("03_results")
+results_dir <- file.path("..", "03result")
 figure_dir <- file.path(results_dir, "figures")
 table_dir <- file.path(results_dir, "tables")
+intermediate_dir <- file.path(results_dir, "intermediate")
 dir.create(figure_dir, recursive = TRUE, showWarnings = FALSE)
 dir.create(table_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(intermediate_dir, recursive = TRUE, showWarnings = FALSE)
 
 required_files <- c("raw_exp_mat.h5", "log_exp_mat_data.h5", "metadata.feather")
 missing_files <- required_files[!file.exists(file.path(raw_dir, required_files))]
 if (length(missing_files)) {
   stop("Missing input files: ", paste(missing_files, collapse = ", "))
 }
-metadata_path <- file.path(results_dir, "metadata.csv")
+metadata_path <- file.path(intermediate_dir, "metadata.csv")
 if (!file.exists(metadata_path)) {
   stop("Metadata CSV is missing. Run 00_export_metadata.py first.")
 }
@@ -268,7 +270,150 @@ if (nrow(markers)) {
   ggsave(file.path(figure_dir, "07_cluster_marker_dotplot.pdf"), marker_plot, device = grDevices::cairo_pdf, width = 15, height = 6.5)
 }
 
-saveRDS(seurat, file.path(results_dir, "seurat_object.rds"), compress = "gzip")
+cluster_review <- data.frame(
+  seurat_clusters = as.character(0:13),
+  provisional_annotation = c(
+    "Mixed stromal/epithelial and myeloid signal; unresolved", "Macrophage/DC-enriched myeloid",
+    "Ductal epithelial-like; supplied label discordant", "Mixed myeloid/stromal; unresolved",
+    "Fibroblast/stromal", "Granulocyte-enriched", "T/NK lymphocyte",
+    "Secretory epithelial-like; unresolved", "Mixed macrophage/epithelial signal; unresolved",
+    "Endocrine beta-cell-like; supplied label discordant", "Endothelial-enriched",
+    "Reg3g-positive epithelial-like; unresolved", "Endocrine Sst/Pyy-positive; supplied label discordant",
+    "Krt16/Spink5-positive epithelial/stromal-like; unresolved"
+  ),
+  supporting_top_markers = c("Tff1, Mecom", "Ccl9, C1qb", "B4galnt2, Rundc1, Krt19", "Gm9750, Cavin1",
+    "Mfap5, Lhfp, Col1a1", "Mmp9, Il36g", "Cd3d, Nkg7", "Zg16, Ctrl", "Ero1a, Saa3",
+    "Ins1, Ins2", "Cd200, Fabp4, Pecam1", "Serpinb2, Reg3g", "Sst, Pyy", "Spink5, Krt16"),
+  confidence = c("low", "moderate", "moderate", "low", "high", "high", "high", "low", "low",
+    "high", "moderate", "low", "high", "low"),
+  stringsAsFactors = FALSE
+)
+write.csv(cluster_review, file.path(table_dir, "cluster_annotation_review.csv"), row.names = FALSE)
+
+# Canonical lineage evidence and operational candidate TAM annotation.
+marker_panels <- list(
+  macrophage = c("Csf1r", "Adgre1", "Lyz2", "Fcgr1", "Cd68", "C1qa", "C1qb", "C1qc", "Trem2"),
+  monocyte = c("Ly6c2", "Ccr2", "Plac8", "S100a8", "S100a9"),
+  dendritic = c("Itgax", "Flt3", "Xcr1", "Clec10a", "Ccr7"),
+  neutrophil = c("Ly6g", "Mpo", "Retnlg", "S100a8", "S100a9"),
+  T_NK = c("Cd3d", "Cd3e", "Trac", "Nkg7", "Klrk1", "Gzmb"),
+  B_cell = c("Cd79a", "Ms4a1", "Cd19"),
+  fibroblast = c("Col1a1", "Col1a2", "Dcn", "Lum", "Pdgfra", "Acta2"),
+  endothelial = c("Pecam1", "Cdh5", "Kdr", "Emcn", "Vwf"),
+  pericyte_smooth_muscle = c("Rgs5", "Pdgfrb", "Cspg4", "Tagln", "Myh11"),
+  ductal_epithelial = c("Epcam", "Krt8", "Krt18", "Krt19", "Sox9"),
+  acinar = c("Prss1", "Cela3b", "Amy2a", "Cpa1", "Ctrb1"),
+  endocrine = c("Ins1", "Ins2", "Gcg", "Sst", "Pyy", "Chga")
+)
+all_panel_genes <- unique(unlist(marker_panels))
+panel_genes <- intersect(all_panel_genes, rownames(seurat))
+write.csv(data.frame(gene = setdiff(all_panel_genes, panel_genes)),
+          file.path(table_dir, "marker_panel_genes_absent.csv"), row.names = FALSE)
+if (length(panel_genes)) {
+  panel_plot <- DotPlot(seurat, features = panel_genes, group.by = "seurat_clusters") +
+    RotatedAxis() + ggtitle("Canonical lineage marker evidence by cluster") + theme_classic(base_size = 9)
+  ggsave(file.path(figure_dir, "09_lineage_marker_evidence.png"), panel_plot, device = grDevices::png, width = 17, height = 7, dpi = 300)
+  ggsave(file.path(figure_dir, "09_lineage_marker_evidence.pdf"), panel_plot, device = grDevices::cairo_pdf, width = 17, height = 7)
+  expr <- GetAssayData(seurat, assay = "RNA", layer = "counts")[panel_genes, , drop = FALSE]
+  evidence <- do.call(rbind, lapply(levels(Idents(seurat)), function(cl) {
+    cells <- colnames(seurat)[Idents(seurat) == cl]
+    data.frame(cluster = cl, gene = panel_genes,
+      pct_detected = Matrix::rowMeans(expr[, cells, drop = FALSE] > 0),
+      mean_log_normalized = Matrix::rowMeans(GetAssayData(seurat, assay = "RNA", layer = "data")[panel_genes, cells, drop = FALSE]),
+      panel = vapply(panel_genes, function(g) names(marker_panels)[vapply(marker_panels, function(x) g %in% x, logical(1))][1], character(1)))
+  }))
+  write.csv(evidence, file.path(table_dir, "cluster_canonical_marker_evidence.csv"), row.names = FALSE)
+}
+
+meta_now <- seurat[[]]
+mac_label <- rep(FALSE, nrow(meta_now))
+for (label_col in intersect(c("MouseRNAseqData_labels", "IMMGenData_labels"), colnames(meta_now)))
+  mac_label <- mac_label | grepl("macrophage", meta_now[[label_col]], ignore.case = TRUE)
+mac_identity <- intersect(c("Csf1r", "Adgre1", "Fcgr1", "Cd68", "C1qa", "C1qb", "C1qc", "Trem2"), rownames(seurat))
+if (length(mac_identity) < 2) stop("Fewer than two macrophage identity genes detected in the matrix")
+mac_expr <- GetAssayData(seurat, assay = "RNA", layer = "counts")[mac_identity, , drop = FALSE]
+mac_support <- Matrix::colSums(mac_expr > 0)
+seurat$macrophage_identity_markers_detected <- mac_support[colnames(seurat)]
+exclusion_panels <- list(
+  epithelial = c("Epcam", "Krt8", "Krt18", "Krt19", "Sox9"),
+  endocrine = c("Ins1", "Ins2", "Gcg", "Sst", "Pyy", "Chga"),
+  fibroblast = c("Col1a1", "Col1a2", "Dcn", "Lum", "Pdgfra"),
+  endothelial = c("Pecam1", "Cdh5", "Kdr", "Emcn", "Vwf"),
+  lymphoid = c("Cd3d", "Cd3e", "Trac", "Nkg7", "Cd79a", "Ms4a1")
+)
+nonmyeloid_support <- rep(FALSE, ncol(seurat))
+for (genes in exclusion_panels) {
+  genes <- intersect(genes, rownames(seurat))
+  if (length(genes)) nonmyeloid_support <- nonmyeloid_support | Matrix::colSums(GetAssayData(seurat, assay = "RNA", layer = "counts")[genes, , drop = FALSE] > 0) >= 2
+}
+seurat$nonmyeloid_lineage_markers_detected <- nonmyeloid_support[colnames(seurat)]
+seurat$candidate_TAM <- mac_label & seurat$macrophage_identity_markers_detected >= 2 & !seurat$nonmyeloid_lineage_markers_detected
+seurat$TAM_annotation_status <- ifelse(seurat$candidate_TAM, "candidate_TAM",
+  ifelse(mac_label & seurat$nonmyeloid_lineage_markers_detected, "macrophage_label_mixed_lineage",
+    ifelse(mac_label, "macrophage_label_unconfirmed", "not_macrophage_labeled")))
+write.csv(data.frame(marker = mac_identity), file.path(table_dir, "candidate_TAM_identity_markers_used.csv"), row.names = FALSE)
+tam_counts <- seurat[[]] |>
+  count(group1, TAM_annotation_status, name = "cells") |>
+  group_by(group1) |> mutate(within_group_fraction = cells / sum(cells)) |> ungroup()
+write.csv(tam_counts, file.path(table_dir, "candidate_TAM_counts_by_group.csv"), row.names = FALSE)
+tam_umap <- DimPlot(seurat, reduction = "umap", group.by = "TAM_annotation_status", pt.size = 0.25) +
+  ggtitle("Macrophage label and marker-supported candidate TAMs") + theme_classic(base_size = 11)
+  ggsave(file.path(figure_dir, "10_candidate_TAM_umap.png"), tam_umap, device = grDevices::png, width = 8, height = 6, dpi = 300)
+ggsave(file.path(figure_dir, "10_candidate_TAM_umap.pdf"), tam_umap, device = grDevices::cairo_pdf, width = 8, height = 6)
+
+# M1/M2 signatures are exploratory graded programs, not mutually exclusive cell states.
+m1_genes <- c("Marco", "Cxcl9", "Cxcl10", "Cxcl11", "Nos2", "Socs1")
+m2_genes <- c("Mrc1", "Tgm2", "Retnla", "Chil3", "Arg1", "Ccl22", "Cd163")
+m1_present <- intersect(m1_genes, rownames(seurat))
+m2_present <- intersect(m2_genes, rownames(seurat))
+coverage <- data.frame(signature = c(rep("M1", length(m1_present)), rep("M2", length(m2_present))),
+                       gene = c(m1_present, m2_present))
+coverage$detected_cells_fraction <- vapply(coverage$gene, function(g)
+  mean(GetAssayData(seurat, assay = "RNA", layer = "counts")[g, ] > 0), numeric(1))
+write.csv(coverage, file.path(table_dir, "M1_M2_signature_gene_coverage.csv"), row.names = FALSE)
+score_signature <- function(genes) if (!length(genes)) rep(NA_real_, ncol(seurat)) else
+  Matrix::colMeans(GetAssayData(seurat, assay = "RNA", layer = "data")[genes, , drop = FALSE])
+seurat$M1_signature_score <- score_signature(m1_present)
+seurat$M2_signature_score <- score_signature(m2_present)
+tam_meta <- seurat[[]] |> filter(candidate_TAM)
+tam_meta$cell_id <- rownames(tam_meta)
+write.csv(tam_meta, file.path(table_dir, "candidate_TAM_cell_scores.csv"), row.names = FALSE)
+if (nrow(tam_meta)) {
+  score_summary <- tam_meta |> group_by(sample, group1) |>
+    summarise(cells = n(), M1_mean = mean(M1_signature_score), M1_median = median(M1_signature_score),
+      M2_mean = mean(M2_signature_score), M2_median = median(M2_signature_score), .groups = "drop")
+  write.csv(score_summary, file.path(table_dir, "candidate_TAM_M1_M2_by_sample.csv"), row.names = FALSE)
+  delta <- data.frame(signature = c("M1", "M2"),
+    SI_minus_NC_mean = c(score_summary$M1_mean[score_summary$group1 == "SI"] - score_summary$M1_mean[score_summary$group1 == "NC"],
+      score_summary$M2_mean[score_summary$group1 == "SI"] - score_summary$M2_mean[score_summary$group1 == "NC"]))
+  delta$direction <- ifelse(delta$SI_minus_NC_mean > 0, "higher_in_SI", ifelse(delta$SI_minus_NC_mean < 0, "lower_in_SI", "equal"))
+  delta$limitation <- "Descriptive only; one biological sample per group; no inferential p-values."
+  write.csv(delta, file.path(table_dir, "candidate_TAM_prediction_direction.csv"), row.names = FALSE)
+  score_long <- tam_meta |> select(group1, M1_signature_score, M2_signature_score) |>
+    tidyr::pivot_longer(-group1, names_to = "signature", values_to = "score")
+  score_plot <- ggplot(score_long, aes(group1, score, fill = group1)) +
+    geom_violin(scale = "width", trim = TRUE, linewidth = 0.25) +
+    geom_boxplot(width = 0.12, outlier.shape = NA, alpha = .7) + facet_wrap(~signature, scales = "free_y") +
+    scale_fill_manual(values = c(NC = "#4477AA", SI = "#CC6677")) +
+    labs(title = "M1/M2 signature scores in candidate TAMs", x = NULL, y = "Mean log-normalized expression",
+      subtitle = "Descriptive cells; n = 1 biological sample per group") + theme_classic(base_size = 11) + theme(legend.position = "none")
+  ggsave(file.path(figure_dir, "11_candidate_TAM_M1_M2_scores.png"), score_plot, device = grDevices::png, width = 9, height = 5, dpi = 300)
+  ggsave(file.path(figure_dir, "11_candidate_TAM_M1_M2_scores.pdf"), score_plot, device = grDevices::cairo_pdf, width = 9, height = 5)
+  polar_genes <- intersect(c(m1_genes, m2_genes), rownames(seurat))
+  if (length(polar_genes)) {
+    gene_long <- FetchData(seurat, vars = c("group1", "candidate_TAM", polar_genes)) |>
+      filter(candidate_TAM) |> tidyr::pivot_longer(cols = all_of(polar_genes), names_to = "gene", values_to = "expression")
+    gene_plot <- ggplot(gene_long, aes(group1, expression, fill = group1)) +
+      geom_violin(scale = "width", trim = TRUE, linewidth = .2) + facet_wrap(~gene, scales = "free_y", ncol = 4) +
+      scale_fill_manual(values = c(NC = "#4477AA", SI = "#CC6677")) +
+      labs(title = "M1/M2 marker expression in candidate TAMs", x = NULL, y = "Log-normalized expression") +
+      theme_classic(base_size = 9) + theme(legend.position = "none")
+    ggsave(file.path(figure_dir, "12_candidate_TAM_polarization_markers.png"), gene_plot, device = grDevices::png, width = 12, height = 9, dpi = 300)
+    ggsave(file.path(figure_dir, "12_candidate_TAM_polarization_markers.pdf"), gene_plot, device = grDevices::cairo_pdf, width = 12, height = 9)
+  }
+}
+
+saveRDS(seurat, file.path(intermediate_dir, "seurat_object.rds"), compress = "gzip")
 writeLines(capture.output(sessionInfo()), file.path(results_dir, "sessionInfo.txt"), useBytes = TRUE)
 
 cat("Analysis complete. Results:", results_dir, "\n")
