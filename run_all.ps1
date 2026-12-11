@@ -12,6 +12,9 @@ try {
 
     Rscript --vanilla .\01_run_analysis.R
     if ($LASTEXITCODE -ne 0) { throw "Seurat workflow failed (exit $LASTEXITCODE)." }
+
+    Rscript --vanilla .\02_tam_comparison.R
+    if ($LASTEXITCODE -ne 0) { throw "TAM comparison workflow failed (exit $LASTEXITCODE)." }
 }
 finally {
     Pop-Location
