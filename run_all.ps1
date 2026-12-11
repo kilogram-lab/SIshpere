@@ -1,0 +1,18 @@
+$ErrorActionPreference = "Stop"
+
+if (-not $env:SISHERE_RAW_DIR) {
+    throw "Set SISHERE_RAW_DIR to the input folder containing raw_exp_mat.h5, log_exp_mat_data.h5, and metadata.feather."
+}
+
+$projectDir = $PSScriptRoot
+Push-Location $projectDir
+try {
+    python .\00_export_metadata.py
+    if ($LASTEXITCODE -ne 0) { throw "Metadata export failed (exit $LASTEXITCODE)." }
+
+    Rscript --vanilla .\01_run_analysis.R
+    if ($LASTEXITCODE -ne 0) { throw "Seurat workflow failed (exit $LASTEXITCODE)." }
+}
+finally {
+    Pop-Location
+}

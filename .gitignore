@@ -1,0 +1,10 @@
+03_results/
+*.RData
+*.rds
+*.RDS
+*.h5
+*.h5ad
+*.feather
+__pycache__/
+.Rhistory
+.Rproj.user/
