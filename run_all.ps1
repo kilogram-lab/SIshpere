@@ -15,6 +15,9 @@ try {
 
     Rscript --vanilla .\02_tam_comparison.R
     if ($LASTEXITCODE -ne 0) { throw "TAM comparison workflow failed (exit $LASTEXITCODE)." }
+
+    Rscript --vanilla .\03_TAM_pie_chart.R
+    if ($LASTEXITCODE -ne 0) { throw "TAM fraction chart failed (exit $LASTEXITCODE)." }
 }
 finally {
     Pop-Location
