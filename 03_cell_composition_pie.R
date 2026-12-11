@@ -1,0 +1,123 @@
+suppressPackageStartupMessages({
+  library(Seurat)
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(patchwork)
+})
+source("plot_style.R")
+
+results_dir <- file.path("..", "03result")
+figure_dir <- file.path(results_dir, "figures")
+table_dir <- file.path(results_dir, "tables")
+seurat <- readRDS(file.path(results_dir, "intermediate", "seurat_object.rds"))
+meta <- seurat[[]]
+
+cluster_review <- read.csv(file.path(table_dir, "cluster_annotation_review.csv"),
+  stringsAsFactors = FALSE, check.names = FALSE)
+short_labels <- c(
+  "Mixed stroma/epithelial/myeloid", "Macrophage/DC-enriched", "Ductal epithelial-like",
+  "Mixed myeloid/stromal", "Fibroblast/stromal", "Granulocyte-enriched", "T/NK lymphocyte",
+  "Secretory epithelial-like", "Mixed macrophage/epithelial", "Endocrine beta-like",
+  "Endothelial-enriched", "Reg3g epithelial-like", "Sst/Pyy endocrine",
+  "Krt16/Spink5 epithelial/stromal"
+)
+cluster_review$short_label <- short_labels[match(cluster_review$seurat_clusters, as.character(0:13))]
+cluster_review$cluster <- factor(cluster_review$seurat_clusters, levels = as.character(0:13))
+
+composition <- meta |>
+  mutate(cluster = factor(as.character(seurat_clusters), levels = as.character(0:13))) |>
+  count(group1, cluster, name = "cells") |>
+  complete(group1, cluster, fill = list(cells = 0)) |>
+  group_by(group1) |>
+  mutate(total_cells = sum(cells), fraction = cells / total_cells, percent = 100 * fraction) |>
+  ungroup() |>
+  left_join(cluster_review |> select(cluster, short_label, provisional_annotation, supporting_top_markers, confidence), by = "cluster")
+write.csv(composition, file.path(table_dir, "whole_tissue_cluster_composition.csv"), row.names = FALSE)
+
+candidate_summary <- meta |>
+  mutate(cell_class = ifelse(candidate_TAM, "Candidate TAM", "Other captured cells")) |>
+  count(group1, cell_class, name = "cells") |>
+  complete(group1, cell_class = names(NATURE_CAPTURED_CLASS_COLORS), fill = list(cells = 0)) |>
+  group_by(group1) |>
+  mutate(total_cells = sum(cells), fraction = cells / total_cells, percent = 100 * fraction) |>
+  ungroup()
+write.csv(candidate_summary, file.path(table_dir, "candidate_TAM_pie_chart_data.csv"), row.names = FALSE)
+
+make_candidate_pie <- function(group_name) {
+  dat <- candidate_summary |> filter(group1 == group_name)
+  ggplot(dat, aes(x = 1, y = cells, fill = cell_class)) +
+    geom_col(width = 1, color = "white", linewidth = 0.35) + coord_polar(theta = "y") +
+    scale_fill_manual(values = NATURE_CAPTURED_CLASS_COLORS, drop = FALSE) +
+    labs(title = paste0(group_name, " (n = ", unique(dat$total_cells), ")")) +
+    theme_void(base_size = 11) + theme(plot.title = element_text(face = "bold", hjust = 0.5),
+      legend.position = "none", plot.background = element_rect(fill = "white", color = NA))
+}
+make_candidate_key <- function(group_name) {
+  dat <- candidate_summary |> filter(group1 == group_name) |>
+    mutate(label = sprintf("%s  %s cells  (%.1f%%)", cell_class, cells, percent),
+      row = factor(cell_class, levels = rev(names(NATURE_CAPTURED_CLASS_COLORS))))
+  ggplot(dat, aes(y = row)) +
+    geom_point(aes(x = 0, color = cell_class), size = 3) +
+    geom_text(aes(x = 0.12, label = label), hjust = 0, size = 3.3, color = "#222222") +
+    scale_color_manual(values = NATURE_CAPTURED_CLASS_COLORS, drop = FALSE) +
+    scale_y_discrete(limits = rev(names(NATURE_CAPTURED_CLASS_COLORS))) +
+    coord_cartesian(xlim = c(-0.05, 3.2), clip = "off") +
+    labs(title = paste0(group_name, " cell counts and proportions")) + theme_void(base_size = 9) +
+    theme(plot.title = element_text(face = "bold", size = 10), legend.position = "none",
+      plot.background = element_rect(fill = "white", color = NA), plot.margin = margin(4, 8, 4, 0))
+}
+candidate_figure <- (make_candidate_pie("NC") | make_candidate_key("NC") |
+  make_candidate_pie("SI") | make_candidate_key("SI")) +
+  plot_layout(widths = c(1, 1.2, 1, 1.2)) +
+  plot_annotation(title = "Candidate TAM fraction among captured cells",
+    subtitle = "Candidate TAMs use the marker-supported operational definition; one biological sample per group.",
+    theme = theme_nature(12))
+ggsave(file.path(figure_dir, "17_candidate_TAM_fraction_pie.png"), candidate_figure,
+  device = grDevices::png, width = 13, height = 6, dpi = 300, bg = "white")
+ggsave(file.path(figure_dir, "17_candidate_TAM_fraction_pie.pdf"), candidate_figure,
+  device = grDevices::cairo_pdf, width = 13, height = 6, bg = "white")
+
+make_pie <- function(group_name) {
+  dat <- composition |> filter(group1 == group_name)
+  ggplot(dat, aes(x = 1, y = cells, fill = cluster)) +
+    geom_col(width = 1, color = "white", linewidth = 0.35) +
+    coord_polar(theta = "y") +
+    scale_fill_manual(values = nature_cluster_color_values(levels(dat$cluster)), drop = FALSE) +
+    labs(title = paste0(group_name, " (n = ", unique(dat$total_cells), ")")) +
+    theme_void(base_size = 11) +
+    theme(plot.title = element_text(face = "bold", hjust = 0.5),
+      plot.background = element_rect(fill = "white", color = NA),
+      legend.position = "none")
+}
+
+make_key <- function(group_name) {
+  dat <- composition |> filter(group1 == group_name) |>
+    mutate(label = sprintf("C%s  %s  %s cells  (%.1f%%)", cluster, short_label, cells, percent),
+      row = factor(as.character(cluster), levels = rev(as.character(0:13))))
+  ggplot(dat, aes(y = row)) +
+    geom_point(aes(x = 0, color = cluster), size = 3) +
+    geom_text(aes(x = 0.12, label = label), hjust = 0, size = 3.05, color = "#222222") +
+    scale_color_manual(values = nature_cluster_color_values(as.character(0:13)), drop = FALSE) +
+    scale_y_discrete(limits = rev(as.character(0:13))) +
+    coord_cartesian(xlim = c(-0.05, 3.35), clip = "off") +
+    labs(title = paste0(group_name, " cluster labels and proportions")) +
+    theme_void(base_size = 9) +
+    theme(plot.title = element_text(face = "bold", size = 10),
+      legend.position = "none", plot.background = element_rect(fill = "white", color = NA),
+      plot.margin = margin(4, 8, 4, 0))
+}
+
+figure <- (make_pie("NC") | make_key("NC") | make_pie("SI") | make_key("SI")) +
+  plot_layout(widths = c(1.0, 1.65, 1.0, 1.65), guides = "collect") +
+  plot_annotation(title = "Whole-tissue cell composition by transcriptomic cluster",
+    subtitle = "14 de novo clusters; marker-based cell labels are provisional. Each key lists every cluster, cell count, and within-group percentage. One biological sample per group.",
+    theme = theme_nature(12))
+
+ggsave(file.path(figure_dir, "19_whole_tissue_cell_composition_pie.png"), figure,
+  device = grDevices::png, width = 19, height = 10, dpi = 300, bg = "white")
+ggsave(file.path(figure_dir, "19_whole_tissue_cell_composition_pie.pdf"), figure,
+  device = grDevices::cairo_pdf, width = 19, height = 10, bg = "white")
+
+cat("Whole-tissue clusters:", length(unique(meta$seurat_clusters)), "\n")
+print(composition |> select(group1, cluster, short_label, cells, total_cells, percent))

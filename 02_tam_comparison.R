@@ -5,6 +5,7 @@ suppressPackageStartupMessages({
   library(tidyr)
   library(ggplot2)
 })
+source("plot_style.R")
 set.seed(2026)
 
 results_dir <- file.path("..", "03result")
@@ -100,10 +101,10 @@ write.csv(ratio_table, file.path(table_dir, "M1_to_M2_positive_fraction_ratio.cs
 prevalence_plot <- ggplot(prevalence, aes(x = denominator, y = fraction, fill = group1)) +
   geom_col(position = position_dodge(width = 0.8), width = 0.72) +
   facet_wrap(~state, nrow = 1) + scale_y_continuous(labels = scales::percent_format()) +
-  scale_fill_manual(values = c(NC = "#4477AA", SI = "#CC6677")) +
+  scale_fill_manual(values = NATURE_GROUP_COLORS) +
   labs(title = "M1 and M2 marker-positive fractions by denominator", x = NULL, y = "Fraction positive",
     subtitle = "Each module is counted separately; dual-positive cells contribute to both; n = 1 sample per group") +
-  theme_classic(base_size = 10) + theme(axis.text.x = element_text(angle = 25, hjust = 1))
+  theme_nature(base_size = 10) + theme(axis.text.x = element_text(angle = 25, hjust = 1))
 ggsave(file.path(figure_dir, "15_M1_M2_denominator_comparison.png"), prevalence_plot, device = grDevices::png, width = 12, height = 5, dpi = 300)
 ggsave(file.path(figure_dir, "15_M1_M2_denominator_comparison.pdf"), prevalence_plot, device = grDevices::cairo_pdf, width = 12, height = 5)
 
@@ -146,8 +147,9 @@ resolution_summary <- bind_rows(lapply(seq_along(resolution_grid), function(i) {
 }))
 write.csv(resolution_summary, file.path(table_dir, "candidate_TAM_resolution_comparison.csv"), row.names = FALSE)
 
-umap_cluster <- DimPlot(tam, reduction = "umap", group.by = "cluster_detailed", label = TRUE, repel = TRUE) +
-  ggtitle(paste0("Candidate TAM reclustering (resolution ", chosen_resolution, ")")) + theme_classic(base_size = 11)
+umap_cluster <- DimPlot(tam, reduction = "umap", group.by = "cluster_detailed", label = TRUE, repel = TRUE,
+  cols = unname(nature_cluster_color_values(levels(tam$cluster_detailed)))) +
+  ggtitle(paste0("Candidate TAM reclustering (resolution ", chosen_resolution, ")")) + theme_nature(base_size = 11)
 ggsave(file.path(figure_dir, "13_candidate_TAM_recluster_umap.png"), umap_cluster, device = grDevices::png, width = 8, height = 6, dpi = 300)
 ggsave(file.path(figure_dir, "13_candidate_TAM_recluster_umap.pdf"), umap_cluster, device = grDevices::cairo_pdf, width = 8, height = 6)
 
@@ -161,11 +163,13 @@ state_features <- unique(c(
 tam$cluster_by_group <- factor(paste0(tam$group1, "_C", tam$cluster_detailed),
   levels = as.vector(outer(levels(tam$group1), levels(tam$cluster_detailed), paste, sep = "_C")))
 state_plot <- DotPlot(tam, features = state_features, group.by = "cluster_by_group") +
-  RotatedAxis() + ggtitle("Canonical markers in each treatment × TAM subcluster") + theme_classic(base_size = 8)
+  RotatedAxis() + ggtitle("Canonical markers in each treatment × TAM subcluster") +
+  scale_color_gradientn(colors = NATURE_EXPR_COLORS) + theme_nature(base_size = 8)
 ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.png"), state_plot, device = grDevices::png, width = 20, height = 8, dpi = 300)
 ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.pdf"), state_plot, device = grDevices::cairo_pdf, width = 20, height = 8)
-umap_by_group <- DimPlot(tam, reduction = "umap", group.by = "cluster_detailed", split.by = "group1", label = TRUE, repel = TRUE) +
-  ggtitle("Candidate TAM subclusters, shown separately by treatment group") + theme_classic(base_size = 11)
+umap_by_group <- DimPlot(tam, reduction = "umap", group.by = "cluster_detailed", split.by = "group1", label = TRUE, repel = TRUE,
+  cols = unname(nature_cluster_color_values(levels(tam$cluster_detailed)))) +
+  ggtitle("Candidate TAM subclusters, shown separately by treatment group") + theme_nature(base_size = 11)
 ggsave(file.path(figure_dir, "16_candidate_TAM_recluster_by_group.png"), umap_by_group, device = grDevices::png, width = 12, height = 6, dpi = 300)
 ggsave(file.path(figure_dir, "16_candidate_TAM_recluster_by_group.pdf"), umap_by_group, device = grDevices::cairo_pdf, width = 12, height = 6)
 

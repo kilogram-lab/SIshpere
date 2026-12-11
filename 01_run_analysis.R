@@ -5,6 +5,7 @@ suppressPackageStartupMessages({
   library(ggplot2)
   library(dplyr)
 })
+source("plot_style.R")
 set.seed(2026)
 
 raw_dir <- Sys.getenv("SISHERE_RAW_DIR")
@@ -147,10 +148,10 @@ qc_plot <- ggplot(qc_long, aes(x = group1, y = value, fill = group1)) +
   geom_violin(scale = "width", trim = TRUE, linewidth = 0.25) +
   geom_boxplot(width = 0.12, outlier.shape = NA, alpha = 0.7, linewidth = 0.25) +
   facet_wrap(~metric, scales = "free_y", nrow = 1) +
-  scale_fill_manual(values = c(NC = "#4477AA", SI = "#CC6677")) +
+  scale_fill_manual(values = NATURE_GROUP_COLORS) +
   labs(title = "Per-cell quality metrics", x = NULL, y = NULL,
        subtitle = "Broad QC filter: detected genes >= 200 and mitochondrial fraction <= 20%") +
-  theme_classic(base_size = 11) +
+  theme_nature(base_size = 11) +
   theme(legend.position = "none", strip.background = element_blank(), strip.text = element_text(face = "bold"))
 ggsave(file.path(figure_dir, "01_qc_metrics.png"), qc_plot, device = grDevices::png, width = 11, height = 4.5, dpi = 300)
 ggsave(file.path(figure_dir, "01_qc_metrics.pdf"), qc_plot, device = grDevices::cairo_pdf, width = 11, height = 4.5)
@@ -179,7 +180,7 @@ seurat <- NormalizeData(seurat, normalization.method = "LogNormalize", scale.fac
 seurat <- FindVariableFeatures(seurat, selection.method = "vst", nfeatures = 3000, verbose = FALSE)
 seurat <- ScaleData(seurat, features = VariableFeatures(seurat), vars.to.regress = "percent.mt.recalculated", verbose = FALSE)
 seurat <- RunPCA(seurat, features = VariableFeatures(seurat), npcs = 40, seed.use = 2026, verbose = FALSE)
-elbow_plot <- ElbowPlot(seurat, ndims = 40) + ggtitle("PCA elbow plot") + theme_classic(base_size = 11)
+elbow_plot <- ElbowPlot(seurat, ndims = 40) + ggtitle("PCA elbow plot") + theme_nature(base_size = 11)
 ggsave(file.path(figure_dir, "02_pca_elbow.png"), elbow_plot, device = grDevices::png, width = 6, height = 4.5, dpi = 300)
 ggsave(file.path(figure_dir, "02_pca_elbow.pdf"), elbow_plot, device = grDevices::cairo_pdf, width = 6, height = 4.5)
 
@@ -190,11 +191,11 @@ seurat <- RunUMAP(seurat, dims = analysis_pcs, n.neighbors = 30, min.dist = 0.3,
                   umap.method = "uwot", metric = "cosine", seed.use = 2026, verbose = FALSE)
 
 umap_cluster <- DimPlot(seurat, reduction = "umap", group.by = "seurat_clusters", label = TRUE,
-                        repel = TRUE, pt.size = 0.25) +
-  ggtitle("De novo clusters") + theme_classic(base_size = 11)
+                        repel = TRUE, pt.size = 0.25, cols = unname(nature_cluster_color_values(levels(seurat$seurat_clusters)))) +
+  ggtitle("De novo clusters") + theme_nature(base_size = 11)
 umap_group <- DimPlot(seurat, reduction = "umap", group.by = "group1", pt.size = 0.25,
-                      cols = c(NC = "#4477AA", SI = "#CC6677")) +
-  ggtitle("Treatment group") + theme_classic(base_size = 11)
+                      cols = unname(NATURE_GROUP_COLORS)) +
+  ggtitle("Treatment group") + theme_nature(base_size = 11)
 ggsave(file.path(figure_dir, "03_umap_clusters.png"), umap_cluster, device = grDevices::png, width = 7, height = 6, dpi = 300)
 ggsave(file.path(figure_dir, "03_umap_clusters.pdf"), umap_cluster, device = grDevices::cairo_pdf, width = 7, height = 6)
 ggsave(file.path(figure_dir, "04_umap_group.png"), umap_group, device = grDevices::png, width = 7, height = 6, dpi = 300)
@@ -208,16 +209,19 @@ cluster_counts <- seurat[[]] |>
 write.csv(cluster_counts, file.path(table_dir, "de_novo_cluster_composition.csv"), row.names = FALSE)
 composition_plot <- ggplot(cluster_counts, aes(x = group1, y = within_group_fraction, fill = seurat_clusters)) +
   geom_col(width = 0.72, color = "white", linewidth = 0.15) +
+  scale_fill_manual(values = nature_cluster_color_values(levels(cluster_counts$seurat_clusters))) +
   scale_y_continuous(labels = scales::percent_format()) +
   labs(title = "Cell fractions by de novo cluster", x = NULL, y = "Fraction of cells", fill = "Cluster") +
-  theme_classic(base_size = 11) +
+  theme_nature(base_size = 11) +
   theme(legend.position = "right")
 ggsave(file.path(figure_dir, "05_cluster_composition.png"), composition_plot, device = grDevices::png, width = 8, height = 6, dpi = 300)
 ggsave(file.path(figure_dir, "05_cluster_composition.pdf"), composition_plot, device = grDevices::cairo_pdf, width = 8, height = 6)
 
 if ("MouseRNAseqData_labels" %in% colnames(seurat[[]])) {
-  label_umap <- DimPlot(seurat, reduction = "umap", group.by = "MouseRNAseqData_labels", pt.size = 0.25) +
-    ggtitle("Supplied cell labels") + theme_classic(base_size = 11)
+  label_levels <- levels(factor(seurat$MouseRNAseqData_labels))
+  label_umap <- DimPlot(seurat, reduction = "umap", group.by = "MouseRNAseqData_labels", pt.size = 0.25,
+    cols = unname(nature_label_color_values(label_levels))) +
+    ggtitle("Supplied cell labels") + theme_nature(base_size = 11)
   ggsave(file.path(figure_dir, "08_umap_supplied_labels.png"), label_umap, device = grDevices::png, width = 8, height = 6, dpi = 300)
   ggsave(file.path(figure_dir, "08_umap_supplied_labels.pdf"), label_umap, device = grDevices::cairo_pdf, width = 8, height = 6)
 
@@ -239,9 +243,10 @@ if ("MouseRNAseqData_labels" %in% colnames(seurat[[]])) {
   write.csv(annotation, file.path(table_dir, "provided_cell_label_composition.csv"), row.names = FALSE)
   annotation_plot <- ggplot(annotation, aes(x = group1, y = within_group_fraction, fill = MouseRNAseqData_labels)) +
     geom_col(width = 0.72, color = "white", linewidth = 0.15) +
+    scale_fill_manual(values = nature_label_color_values(levels(factor(annotation$MouseRNAseqData_labels)))) +
     scale_y_continuous(labels = scales::percent_format()) +
     labs(title = "Fractions by supplied cell labels", x = NULL, y = "Fraction of cells", fill = "Supplied label") +
-    theme_classic(base_size = 11) +
+    theme_nature(base_size = 11) +
     theme(legend.position = "right")
   ggsave(file.path(figure_dir, "06_provided_label_composition.png"), annotation_plot, device = grDevices::png, width = 9, height = 6, dpi = 300)
   ggsave(file.path(figure_dir, "06_provided_label_composition.pdf"), annotation_plot, device = grDevices::cairo_pdf, width = 9, height = 6)
@@ -265,7 +270,8 @@ if (nrow(markers)) {
   write.csv(top_markers, file.path(table_dir, "top_cluster_markers.csv"), row.names = FALSE)
   marker_plot <- DotPlot(seurat, features = unique(top_markers$gene), group.by = "seurat_clusters") +
     RotatedAxis() + ggtitle("Top cluster markers (exploratory)") +
-    theme_classic(base_size = 9) + theme(axis.text.x = element_text(size = 7))
+    scale_color_gradientn(colors = NATURE_EXPR_COLORS) +
+    theme_nature(base_size = 9) + theme(axis.text.x = element_text(size = 7))
   ggsave(file.path(figure_dir, "07_cluster_marker_dotplot.png"), marker_plot, device = grDevices::png, width = 15, height = 6.5, dpi = 300)
   ggsave(file.path(figure_dir, "07_cluster_marker_dotplot.pdf"), marker_plot, device = grDevices::cairo_pdf, width = 15, height = 6.5)
 }
@@ -311,7 +317,8 @@ write.csv(data.frame(gene = setdiff(all_panel_genes, panel_genes)),
           file.path(table_dir, "marker_panel_genes_absent.csv"), row.names = FALSE)
 if (length(panel_genes)) {
   panel_plot <- DotPlot(seurat, features = panel_genes, group.by = "seurat_clusters") +
-    RotatedAxis() + ggtitle("Canonical lineage marker evidence by cluster") + theme_classic(base_size = 9)
+    RotatedAxis() + ggtitle("Canonical lineage marker evidence by cluster") +
+    scale_color_gradientn(colors = NATURE_EXPR_COLORS) + theme_nature(base_size = 9)
   ggsave(file.path(figure_dir, "09_lineage_marker_evidence.png"), panel_plot, device = grDevices::png, width = 17, height = 7, dpi = 300)
   ggsave(file.path(figure_dir, "09_lineage_marker_evidence.pdf"), panel_plot, device = grDevices::cairo_pdf, width = 17, height = 7)
   expr <- GetAssayData(seurat, assay = "RNA", layer = "counts")[panel_genes, , drop = FALSE]
@@ -356,8 +363,9 @@ tam_counts <- seurat[[]] |>
   count(group1, TAM_annotation_status, name = "cells") |>
   group_by(group1) |> mutate(within_group_fraction = cells / sum(cells)) |> ungroup()
 write.csv(tam_counts, file.path(table_dir, "candidate_TAM_counts_by_group.csv"), row.names = FALSE)
-tam_umap <- DimPlot(seurat, reduction = "umap", group.by = "TAM_annotation_status", pt.size = 0.25) +
-  ggtitle("Macrophage label and marker-supported candidate TAMs") + theme_classic(base_size = 11)
+tam_umap <- DimPlot(seurat, reduction = "umap", group.by = "TAM_annotation_status", pt.size = 0.25,
+  cols = unname(NATURE_TAM_STATUS_COLORS)) +
+  ggtitle("Macrophage label and marker-supported candidate TAMs") + theme_nature(base_size = 11)
   ggsave(file.path(figure_dir, "10_candidate_TAM_umap.png"), tam_umap, device = grDevices::png, width = 8, height = 6, dpi = 300)
 ggsave(file.path(figure_dir, "10_candidate_TAM_umap.pdf"), tam_umap, device = grDevices::cairo_pdf, width = 8, height = 6)
 
@@ -394,9 +402,9 @@ if (nrow(tam_meta)) {
   score_plot <- ggplot(score_long, aes(group1, score, fill = group1)) +
     geom_violin(scale = "width", trim = TRUE, linewidth = 0.25) +
     geom_boxplot(width = 0.12, outlier.shape = NA, alpha = .7) + facet_wrap(~signature, scales = "free_y") +
-    scale_fill_manual(values = c(NC = "#4477AA", SI = "#CC6677")) +
+    scale_fill_manual(values = NATURE_GROUP_COLORS) +
     labs(title = "M1/M2 signature scores in candidate TAMs", x = NULL, y = "Mean log-normalized expression",
-      subtitle = "Descriptive cells; n = 1 biological sample per group") + theme_classic(base_size = 11) + theme(legend.position = "none")
+      subtitle = "Descriptive cells; n = 1 biological sample per group") + theme_nature(base_size = 11) + theme(legend.position = "none")
   ggsave(file.path(figure_dir, "11_candidate_TAM_M1_M2_scores.png"), score_plot, device = grDevices::png, width = 9, height = 5, dpi = 300)
   ggsave(file.path(figure_dir, "11_candidate_TAM_M1_M2_scores.pdf"), score_plot, device = grDevices::cairo_pdf, width = 9, height = 5)
   polar_genes <- intersect(c(m1_genes, m2_genes), rownames(seurat))
@@ -405,9 +413,9 @@ if (nrow(tam_meta)) {
       filter(candidate_TAM) |> tidyr::pivot_longer(cols = all_of(polar_genes), names_to = "gene", values_to = "expression")
     gene_plot <- ggplot(gene_long, aes(group1, expression, fill = group1)) +
       geom_violin(scale = "width", trim = TRUE, linewidth = .2) + facet_wrap(~gene, scales = "free_y", ncol = 4) +
-      scale_fill_manual(values = c(NC = "#4477AA", SI = "#CC6677")) +
+      scale_fill_manual(values = NATURE_GROUP_COLORS) +
       labs(title = "M1/M2 marker expression in candidate TAMs", x = NULL, y = "Log-normalized expression") +
-      theme_classic(base_size = 9) + theme(legend.position = "none")
+      theme_nature(base_size = 9) + theme(legend.position = "none")
     ggsave(file.path(figure_dir, "12_candidate_TAM_polarization_markers.png"), gene_plot, device = grDevices::png, width = 12, height = 9, dpi = 300)
     ggsave(file.path(figure_dir, "12_candidate_TAM_polarization_markers.pdf"), gene_plot, device = grDevices::cairo_pdf, width = 12, height = 9)
   }

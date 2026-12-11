@@ -16,8 +16,8 @@ try {
     Rscript --vanilla .\02_tam_comparison.R
     if ($LASTEXITCODE -ne 0) { throw "TAM comparison workflow failed (exit $LASTEXITCODE)." }
 
-    Rscript --vanilla .\03_TAM_pie_chart.R
-    if ($LASTEXITCODE -ne 0) { throw "TAM fraction chart failed (exit $LASTEXITCODE)." }
+    Rscript --vanilla .\03_cell_composition_pie.R
+    if ($LASTEXITCODE -ne 0) { throw "Whole-tissue cell composition chart failed (exit $LASTEXITCODE)." }
 
     Rscript --vanilla .\04_user_defined_TAM_pie.R
     if ($LASTEXITCODE -ne 0) { throw "User-defined TAM chart failed (exit $LASTEXITCODE)." }
