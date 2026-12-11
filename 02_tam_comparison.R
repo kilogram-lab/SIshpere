@@ -196,6 +196,24 @@ annotation_suggestions <- tibble(
     "Timd4/Marco macrophage-like; scavenging/resident-like candidate",
     "Cpa1/Cela3b/Zg16 acinar-like; suspected non-macrophage/doublet"
   ),
+  M1_M2_tendency = c(
+    "Mixed; weak M1-side tilt among single-positive cells",
+    "Mixed M1/M2; M1-only cells exceed M2-only cells",
+    "Predominantly dual-positive; inflammatory M1-marker tendency",
+    "M1-leaning among classified cells; many unresolved and epithelial signals",
+    "Not assigned: suspected epithelial admixture",
+    "M1-marker leaning but mostly dual-positive; small SI-only group",
+    "Not assigned: acinar signal suggests non-TAM contamination/doublet"
+  ),
+  polarization_basis = c(
+    "M1-only 26.4%, M2-only 17.6%, dual 30.1%, unresolved 25.9%",
+    "M1-only 32.5%, M2-only 9.1%, dual 48.1%, unresolved 10.4%",
+    "M1-only 9.8%, M2-only 6.6%, dual 82.0%, unresolved 1.6%; Nos2/Mmp12 among top markers",
+    "M1-only 38.0%, M2-only 7.4%, dual 15.7%, unresolved 38.9%",
+    "M1-only 39.6%, M2-only 10.4%, dual 20.8%, unresolved 29.2%; epithelial-like top markers",
+    "M1-only 27.6%, M2-only 3.4%, dual 62.1%, unresolved 6.9%; only SI cells",
+    "Acinar markers Cpa1/Cela3b/Cpa2/Pnliprp2/Zg16; polarization interpretation withheld"
+  ),
   evidence = c(
     "Top markers include Ccl8, Stab1, Ms4a7, Ccl12, Pf4",
     "Top markers include Ldlr, Vav3, Pstpip2, Ifi209; no single defining program",
