@@ -120,45 +120,106 @@ npcs <- min(25, length(VariableFeatures(tam)) - 1L)
 tam <- RunPCA(tam, features = VariableFeatures(tam), npcs = npcs, seed.use = 2026, verbose = FALSE)
 pcs <- seq_len(min(15, npcs))
 tam <- FindNeighbors(tam, dims = pcs, verbose = FALSE)
-tam <- FindClusters(tam, resolution = 0.3, random.seed = 2026, verbose = FALSE)
+resolution_grid <- c(0.3, 0.5, 0.8, 1.0)
+resolution_cols <- character(length(resolution_grid))
+for (i in seq_along(resolution_grid)) {
+  r <- resolution_grid[i]
+  r_name <- gsub("\\.", "p", format(r, nsmall = 1))
+  col_name <- paste0("cluster_res_", r_name)
+  tam <- FindClusters(tam, resolution = r, random.seed = 2026, verbose = FALSE)
+  tam[[col_name]] <- as.character(Idents(tam))
+  resolution_cols[i] <- col_name
+}
+chosen_resolution <- 0.8
+chosen_col <- resolution_cols[which(resolution_grid == chosen_resolution)]
+tam$cluster_detailed <- factor(tam[[chosen_col]][, 1])
+Idents(tam) <- "cluster_detailed"
 tam <- RunUMAP(tam, dims = pcs, n.neighbors = min(25, ncol(tam) - 1L), min.dist = 0.25,
   umap.method = "uwot", metric = "cosine", seed.use = 2026, verbose = FALSE)
 tam$M1_marker_count <- m1_n[match(colnames(tam), colnames(seurat))]
 tam$M2_marker_count <- m2_n[match(colnames(tam), colnames(seurat))]
 tam$M1_M2_state <- meta$state_primary[match(colnames(tam), rownames(meta))]
 
-umap_cluster <- DimPlot(tam, reduction = "umap", group.by = "seurat_clusters", label = TRUE, repel = TRUE) +
-  ggtitle("Candidate TAM reclustering") + theme_classic(base_size = 11)
+resolution_summary <- bind_rows(lapply(seq_along(resolution_grid), function(i) {
+  cl <- tam[[resolution_cols[i]]][, 1]
+  tibble(resolution = resolution_grid[i], clusters = length(unique(cl)), smallest_cluster_cells = min(table(cl)))
+}))
+write.csv(resolution_summary, file.path(table_dir, "candidate_TAM_resolution_comparison.csv"), row.names = FALSE)
+
+umap_cluster <- DimPlot(tam, reduction = "umap", group.by = "cluster_detailed", label = TRUE, repel = TRUE) +
+  ggtitle(paste0("Candidate TAM reclustering (resolution ", chosen_resolution, ")")) + theme_classic(base_size = 11)
 ggsave(file.path(figure_dir, "13_candidate_TAM_recluster_umap.png"), umap_cluster, device = grDevices::png, width = 8, height = 6, dpi = 300)
 ggsave(file.path(figure_dir, "13_candidate_TAM_recluster_umap.pdf"), umap_cluster, device = grDevices::cairo_pdf, width = 8, height = 6)
 
 state_features <- unique(c(present$M1, present$M2, intersect(c("Csf1r", "Adgre1", "Lyz2", "C1qa", "C1qb", "Trem2"), rownames(tam))))
-state_plot <- DotPlot(tam, features = state_features, group.by = "seurat_clusters") +
-  RotatedAxis() + ggtitle("Macrophage identity and polarization markers by TAM subcluster") + theme_classic(base_size = 9)
 state_features <- unique(c(
-  intersect(c("Ptprc", "Csf1r", "Adgre1", "Lyz2", "Fcgr1", "Cd68", "Ms4a7", "C1qa", "C1qb", "C1qc", "Trem2", "Apoe", "Spp1"), rownames(tam)),
+  intersect(c("Ptprc", "Csf1r", "Adgre1", "Lyz2", "Fcgr1", "Cd68", "Ms4a7", "C1qa", "C1qb", "C1qc", "Trem2", "Apoe", "Spp1",
+    "H2-Ab1", "H2-Aa", "Cd74", "Ccr2", "Ly6c2", "S100a8", "S100a9", "Isg15", "Ifit1", "Ifit3", "Stat1",
+    "Mki67", "Top2a"), rownames(tam)),
   present$M1, present$M2
 ))
-state_plot <- DotPlot(tam, features = state_features, group.by = "seurat_clusters") +
-  RotatedAxis() + ggtitle("Macrophage identity and polarization markers by TAM subcluster") + theme_classic(base_size = 9)
-ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.png"), state_plot, device = grDevices::png, width = 18, height = 6, dpi = 300)
-ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.pdf"), state_plot, device = grDevices::cairo_pdf, width = 18, height = 6)
-umap_by_group <- DimPlot(tam, reduction = "umap", group.by = "seurat_clusters", split.by = "group1", label = TRUE, repel = TRUE) +
+tam$cluster_by_group <- factor(paste0(tam$group1, "_C", tam$cluster_detailed),
+  levels = as.vector(outer(levels(tam$group1), levels(tam$cluster_detailed), paste, sep = "_C")))
+state_plot <- DotPlot(tam, features = state_features, group.by = "cluster_by_group") +
+  RotatedAxis() + ggtitle("Canonical markers in each treatment × TAM subcluster") + theme_classic(base_size = 8)
+ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.png"), state_plot, device = grDevices::png, width = 20, height = 8, dpi = 300)
+ggsave(file.path(figure_dir, "14_candidate_TAM_recluster_marker_dotplot.pdf"), state_plot, device = grDevices::cairo_pdf, width = 20, height = 8)
+umap_by_group <- DimPlot(tam, reduction = "umap", group.by = "cluster_detailed", split.by = "group1", label = TRUE, repel = TRUE) +
   ggtitle("Candidate TAM subclusters, shown separately by treatment group") + theme_classic(base_size = 11)
 ggsave(file.path(figure_dir, "16_candidate_TAM_recluster_by_group.png"), umap_by_group, device = grDevices::png, width = 12, height = 6, dpi = 300)
 ggsave(file.path(figure_dir, "16_candidate_TAM_recluster_by_group.pdf"), umap_by_group, device = grDevices::cairo_pdf, width = 12, height = 6)
 
 tam_state_counts <- tam[[]] |>
-  count(group1, seurat_clusters, M1_M2_state, name = "cells") |>
+  count(group1, cluster_detailed, M1_M2_state, name = "cells") |>
   group_by(group1) |> mutate(within_group_TAM_fraction = cells / sum(cells)) |> ungroup()
 write.csv(tam_state_counts, file.path(table_dir, "candidate_TAM_recluster_state_counts.csv"), row.names = FALSE)
+tam_group_counts <- tam[[]] |>
+  count(group1, cluster_detailed, name = "cells") |>
+  complete(group1, cluster_detailed, fill = list(cells = 0)) |>
+  group_by(group1) |> mutate(within_group_TAM_fraction = cells / sum(cells)) |> ungroup()
+write.csv(tam_group_counts, file.path(table_dir, "candidate_TAM_cluster_counts_by_group.csv"), row.names = FALSE)
 tam_cluster_summary <- tam[[]] |>
-  group_by(seurat_clusters) |>
+  group_by(cluster_detailed) |>
   summarise(cells = n(), samples = paste(sort(unique(sample)), collapse = ";"),
     NC_cells = sum(group1 == "NC"), SI_cells = sum(group1 == "SI"),
     M1_only = sum(M1_M2_state == "M1_only"), M2_only = sum(M1_M2_state == "M2_only"),
     Mixed = sum(M1_M2_state == "Mixed_M1_M2"), Unresolved = sum(M1_M2_state == "Unresolved"), .groups = "drop")
 write.csv(tam_cluster_summary, file.path(table_dir, "candidate_TAM_recluster_summary.csv"), row.names = FALSE)
+annotation_suggestions <- tibble(
+  cluster_detailed = factor(as.character(0:6), levels = levels(tam$cluster_detailed)),
+  suggested_label = c(
+    "Ccl8/Stab1/Ms4a7 chemokine-scavenger TAM-like",
+    "Innate-response/lipid-associated macrophage-like; tentative",
+    "Nos2/Mmp12 inflammatory-remodeling macrophage-like; M1-like candidate",
+    "S100a8/S100a9 myeloid-like with epithelial signal; review possible mixed/doublet",
+    "Epha2/Cdh1 epithelial-adhesion-like; suspected non-macrophage/doublet",
+    "Timd4/Marco macrophage-like; scavenging/resident-like candidate",
+    "Cpa1/Cela3b/Zg16 acinar-like; suspected non-macrophage/doublet"
+  ),
+  evidence = c(
+    "Top markers include Ccl8, Stab1, Ms4a7, Ccl12, Pf4",
+    "Top markers include Ldlr, Vav3, Pstpip2, Ifi209; no single defining program",
+    "Top markers include Mmp12, Nos2, Ccl24, Ass1",
+    "Top markers include S100a8, S100a9 together with Tff1, Krt8, Tspan8",
+    "Top markers include Cdh1, Epha2, Ccn1, Vsig1",
+    "Top markers include Timd4, Marco, Prg4, Fabp7",
+    "Top markers include Cpa1, Cela3b, Cpa2, Pnliprp2, Zg16"
+  ),
+  confidence = c("moderate", "low", "moderate", "low", "moderate", "low", "high"),
+  interpretation_note = "Provisional labels from exploratory cluster markers; validate with the dot plot and do not force M1/M2 identity."
+)
+annotation_suggestions <- annotation_suggestions |>
+  left_join(tam_cluster_summary, by = "cluster_detailed")
+write.csv(annotation_suggestions, file.path(table_dir, "candidate_TAM_cluster_annotation_suggestions.csv"), row.names = FALSE)
+Idents(tam) <- "cluster_detailed"
+cluster_markers <- FindAllMarkers(tam, only.pos = TRUE, min.pct = 0.15, logfc.threshold = 0.25,
+  test.use = "wilcox", verbose = FALSE)
+write.csv(cluster_markers, file.path(table_dir, "candidate_TAM_recluster_markers.csv"), row.names = FALSE)
+if (nrow(cluster_markers)) {
+  fc_col <- intersect(c("avg_log2FC", "avg_logFC"), colnames(cluster_markers))[1]
+  top10 <- cluster_markers |> group_by(cluster) |> slice_max(order_by = .data[[fc_col]], n = 10, with_ties = FALSE) |> ungroup()
+  write.csv(top10, file.path(table_dir, "candidate_TAM_recluster_top10_markers.csv"), row.names = FALSE)
+}
 write.csv(tam[[]], file.path(table_dir, "candidate_TAM_recluster_cell_metadata.csv"))
 saveRDS(tam, file.path(intermediate_dir, "candidate_TAM_reclustered.rds"), compress = "gzip")
 
