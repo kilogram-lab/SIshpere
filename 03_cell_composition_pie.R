@@ -13,6 +13,57 @@ table_dir <- file.path(results_dir, "tables")
 seurat <- readRDS(file.path(results_dir, "intermediate", "seurat_object.rds"))
 meta <- seurat[[]]
 
+# Broad cell-type proportions and group-specific full pie charts.
+broad_levels <- names(NATURE_BROAD_CELLTYPE_COLORS)
+broad_composition <- meta |>
+  mutate(broad_cell_type = factor(as.character(broad_cell_type), levels = broad_levels)) |>
+  count(group1, broad_cell_type, name = "cells", .drop = FALSE) |>
+  group_by(group1) |>
+  mutate(total_cells = sum(cells), fraction = cells / total_cells,
+         percent = 100 * fraction) |>
+  ungroup()
+write.csv(broad_composition, file.path(table_dir, "broad_cell_type_composition.csv"), row.names = FALSE)
+
+make_broad_pie <- function(group_name) {
+  dat <- broad_composition |> filter(group1 == group_name)
+  ggplot(dat, aes(x = 1, y = cells, fill = broad_cell_type)) +
+    geom_col(width = 1, color = "white", linewidth = 0.45) +
+    coord_polar(theta = "y") +
+    scale_fill_manual(values = NATURE_BROAD_CELLTYPE_COLORS, drop = FALSE) +
+    labs(title = paste0(group_name, " (n = ", unique(dat$total_cells), ")")) +
+    theme_void(base_size = 12) +
+    theme(plot.title = element_text(face = "bold", hjust = 0.5, size = 15),
+      legend.position = "none", plot.background = element_rect(fill = "white", color = NA))
+}
+
+make_broad_key <- function(group_name) {
+  dat <- broad_composition |> filter(group1 == group_name) |>
+    mutate(label = sprintf("%s (%.1f%%)", broad_cell_type, percent),
+      row = factor(as.character(broad_cell_type), levels = rev(broad_levels)))
+  ggplot(dat, aes(y = row)) +
+    geom_point(aes(x = 0, color = broad_cell_type), size = 3.2) +
+    geom_text(aes(x = 0.14, label = label), hjust = 0, size = 4.0, color = "#222222") +
+    scale_color_manual(values = NATURE_BROAD_CELLTYPE_COLORS, drop = FALSE) +
+    scale_y_discrete(limits = rev(broad_levels)) +
+    coord_cartesian(xlim = c(-0.05, 4.05), clip = "off") +
+    theme_void(base_size = 12) +
+    theme(legend.position = "none", plot.background = element_rect(fill = "white", color = NA),
+      plot.margin = margin(2, 8, 2, 0))
+}
+
+make_broad_group <- function(group_name) {
+  wrap_plots(make_broad_pie(group_name), make_broad_key(group_name),
+    ncol = 2, widths = c(1.05, 1.25))
+}
+broad_pie_figure <- wrap_plots(make_broad_group("NC"), make_broad_group("SI"), ncol = 2) +
+  plot_annotation(title = "Whole-tissue broad cell-type composition",
+    subtitle = "Each pie uses the total captured cells in its group as denominator; one biological sample per group.",
+    theme = theme_nature(12))
+ggsave(file.path(figure_dir, "21_whole_tissue_cell_type_composition_pie.png"), broad_pie_figure,
+  device = grDevices::png, width = 17, height = 7.5, dpi = 300, bg = "white")
+ggsave(file.path(figure_dir, "21_whole_tissue_cell_type_composition_pie.pdf"), broad_pie_figure,
+  device = grDevices::cairo_pdf, width = 17, height = 7.5, bg = "white")
+
 cluster_review <- read.csv(file.path(table_dir, "cluster_annotation_review.csv"),
   stringsAsFactors = FALSE, check.names = FALSE)
 short_labels <- c(
