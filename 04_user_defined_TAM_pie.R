@@ -20,7 +20,7 @@ class_levels <- c(
   "Epithelial-like; possible mixed/doublet (cluster 4)",
   "Acinar-like; possible non-macrophage (cluster 6)"
 )
-short_labels <- c("M1", "M2", "Epithelial-like", "Acinar-like")
+short_labels <- c("M1-like", "M2-like", "Epithelial-like", "Acinar-like")
 
 meta <- tam[[]] |>
   mutate(cluster_detailed = as.character(cluster_detailed),
@@ -80,8 +80,8 @@ make_group_panel <- function(group_name) {
 }
 
 figure <- (make_group_panel("NC") | make_group_panel("SI")) +
-  plot_annotation(title = "TAM cell-type composition",
-    subtitle = "Labels show cell type and within-group proportion; each pie sums to 100% of that group's TAMs.",
+  plot_annotation(title = "Exploratory candidate-TAM state composition",
+    subtitle = "M1-like/M2-like labels follow the user-defined cluster mapping; each pie uses that group's candidate TAMs.",
     theme = theme_nature(13))
 
 ggsave(file.path(figure_dir, "18_TAM_cell_type_composition_pie.png"), figure,
