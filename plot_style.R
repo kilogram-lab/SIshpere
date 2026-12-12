@@ -5,6 +5,18 @@ NATURE_NPG_PALETTE <- c(
 )
 
 NATURE_GROUP_COLORS <- c(NC = "#3C5488", SI = "#E64B35")
+NATURE_BROAD_CELLTYPE_COLORS <- c(
+  "TAM" = "#3C5488",
+  "Myeloid (macrophage/DC)" = "#4DBBD5",
+  "T/NK" = "#00A087",
+  "B cell" = "#6A3D9A",
+  "Granulocyte" = "#8491B4",
+  "Epithelial" = "#E64B35",
+  "Fibroblast/stromal" = "#F39B7F",
+  "Endothelial" = "#7E6148",
+  "Endocrine" = "#B09C85",
+  "Unresolved/mixed" = "#BDBDBD"
+)
 NATURE_EXPR_COLORS <- c("#F3F3F3", "#4DBBD5", "#3C5488")
 NATURE_CLUSTER_COLORS <- setNames(c(
   "#E64B35", "#4DBBD5", "#00A087", "#3C5488", "#F39B7F",

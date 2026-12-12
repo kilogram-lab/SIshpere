@@ -294,39 +294,7 @@ cluster_review <- data.frame(
     "high", "moderate", "low", "high", "low"),
   stringsAsFactors = FALSE
 )
-cluster_review$umap_cell_type_label <- c(
-  "Mixed stromal/epithelial/myeloid*", "Macrophage/DC", "Ductal epithelial",
-  "Mixed myeloid/stromal*", "Fibroblast/stromal", "Granulocyte", "T/NK",
-  "Secretory epithelial*", "Mixed macrophage/epithelial*", "Beta endocrine",
-  "Endothelial", "Reg3g epithelial*", "Sst/Pyy endocrine", "Krt16/Spink5 epithelial/stromal*"
-)
 write.csv(cluster_review, file.path(table_dir, "cluster_annotation_review.csv"), row.names = FALSE)
-
-# Show the same UMAP embedding split by treatment, colored by marker-based
-# provisional cell-type annotations rather than numeric cluster IDs.
-cell_type_levels <- cluster_review$umap_cell_type_label
-cell_type_map <- stats::setNames(cell_type_levels, cluster_review$seurat_clusters)
-seurat$umap_cell_type <- factor(
-  unname(cell_type_map[as.character(seurat$seurat_clusters)]),
-  levels = cell_type_levels
-)
-cell_type_colors <- stats::setNames(
-  unname(nature_cluster_color_values(cluster_review$seurat_clusters)),
-  cell_type_levels
-)
-cell_type_umap <- DimPlot(
-  seurat, reduction = "umap", group.by = "umap_cell_type", split.by = "group1",
-  pt.size = 0.22, cols = unname(cell_type_colors), ncol = 2
-) +
-  ggtitle("Provisional cell types by treatment group",
-    subtitle = "Marker-based labels; * marks mixed or unresolved clusters.") +
-  theme_nature(base_size = 12) +
-  theme(legend.position = "right", legend.title = element_blank(),
-    legend.text = element_text(size = 12))
-ggsave(file.path(figure_dir, "20_umap_cell_types_by_group.png"), cell_type_umap,
-  device = grDevices::png, width = 14, height = 7.5, dpi = 300, bg = "white")
-ggsave(file.path(figure_dir, "20_umap_cell_types_by_group.pdf"), cell_type_umap,
-  device = grDevices::cairo_pdf, width = 14, height = 7.5, bg = "white")
 
 # Canonical lineage evidence and operational candidate TAM annotation.
 marker_panels <- list(
@@ -390,6 +358,70 @@ seurat$candidate_TAM <- mac_label & seurat$macrophage_identity_markers_detected 
 seurat$TAM_annotation_status <- ifelse(seurat$candidate_TAM, "candidate_TAM",
   ifelse(mac_label & seurat$nonmyeloid_lineage_markers_detected, "macrophage_label_mixed_lineage",
     ifelse(mac_label, "macrophage_label_unconfirmed", "not_macrophage_labeled")))
+
+# Broad whole-tissue lineages for the grouped UMAP. TAMs remain a top-level
+# class here and are extracted/reclustered in the dedicated downstream script.
+broad_cluster_map <- c(
+  "0" = "Unresolved/mixed", "1" = "Myeloid (macrophage/DC)",
+  "2" = "Epithelial", "3" = "Unresolved/mixed",
+  "4" = "Fibroblast/stromal", "5" = "Granulocyte", "6" = "T/NK",
+  "7" = "Epithelial", "8" = "Unresolved/mixed", "9" = "Endocrine",
+  "10" = "Endothelial", "11" = "Epithelial", "12" = "Endocrine",
+  "13" = "Unresolved/mixed"
+)
+broad_types <- unname(broad_cluster_map[as.character(seurat$seurat_clusters)])
+broad_types[is.na(broad_types)] <- "Unresolved/mixed"
+broad_types[seurat$candidate_TAM] <- "TAM"
+# Resolve mixed clusters at cell level using canonical broad-lineage panels.
+# A unique highest score of >=2 detected markers is required; otherwise the
+# cell retains the cluster-level class or remains unresolved/mixed.
+lineage_panels <- list(
+  "T/NK" = c("Cd3d", "Cd3e", "Trac", "Cd247", "Nkg7"),
+  "B cell" = c("Cd79a", "Ms4a1", "Cd19", "Cd74", "Cd37", "Cd22"),
+  "Epithelial" = c("Epcam", "Krt8", "Krt18", "Krt19", "Sox9"),
+  "Fibroblast/stromal" = c("Col1a1", "Col1a2", "Dcn", "Lum", "Pdgfra", "Acta2"),
+  "Endothelial" = c("Pecam1", "Cdh5", "Kdr", "Emcn", "Vwf"),
+  "Endocrine" = c("Ins1", "Ins2", "Gcg", "Sst", "Pyy", "Chga")
+)
+lineage_scores <- vapply(lineage_panels, function(genes) {
+  genes <- intersect(genes, rownames(seurat))
+  if (!length(genes)) return(rep(0L, ncol(seurat)))
+  Matrix::colSums(GetAssayData(seurat, assay = "RNA", layer = "counts")[genes, , drop = FALSE] > 0)
+}, numeric(ncol(seurat)))
+if (is.null(dim(lineage_scores))) lineage_scores <- matrix(lineage_scores, ncol = 1,
+  dimnames = list(NULL, names(lineage_panels)))
+lineage_scores <- as.matrix(lineage_scores)
+colnames(lineage_scores) <- names(lineage_panels)
+best_score <- apply(lineage_scores, 1, max)
+best_lineage <- colnames(lineage_scores)[max.col(lineage_scores, ties.method = "first")]
+unique_best <- rowSums(lineage_scores == best_score) == 1
+supported_lineage <- best_score >= 2 & unique_best & !seurat$candidate_TAM
+broad_types[supported_lineage] <- best_lineage[supported_lineage]
+cell_type_levels <- names(NATURE_BROAD_CELLTYPE_COLORS)
+seurat$broad_cell_type <- factor(broad_types, levels = cell_type_levels)
+
+broad_composition <- seurat[[]] |>
+  count(group1, broad_cell_type, name = "cells", .drop = FALSE) |>
+  group_by(group1) |>
+  mutate(within_group_fraction = cells / sum(cells),
+         within_group_percent = 100 * within_group_fraction) |>
+  ungroup()
+write.csv(broad_composition, file.path(table_dir, "broad_cell_type_composition.csv"), row.names = FALSE)
+
+broad_umap <- DimPlot(
+  seurat, reduction = "umap", group.by = "broad_cell_type", split.by = "group1",
+  pt.size = 0.24, cols = unname(NATURE_BROAD_CELLTYPE_COLORS[cell_type_levels]), ncol = 2
+) +
+  ggtitle("Broad cell types by treatment group",
+    subtitle = "Marker-supported lineages; ambiguous clusters shown as unresolved/mixed.") +
+  theme_nature(base_size = 12) +
+  theme(legend.position = "right", legend.title = element_blank(),
+    legend.text = element_text(size = 12))
+ggsave(file.path(figure_dir, "20_umap_broad_cell_types_by_group.png"), broad_umap,
+  device = grDevices::png, width = 14, height = 7.5, dpi = 300, bg = "white")
+ggsave(file.path(figure_dir, "20_umap_broad_cell_types_by_group.pdf"), broad_umap,
+  device = grDevices::cairo_pdf, width = 14, height = 7.5, bg = "white")
+
 write.csv(data.frame(marker = mac_identity), file.path(table_dir, "candidate_TAM_identity_markers_used.csv"), row.names = FALSE)
 tam_counts <- seurat[[]] |>
   count(group1, TAM_annotation_status, name = "cells") |>
